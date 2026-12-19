@@ -1,6 +1,7 @@
 // All pages use the same tab icon and stylesheet, including shared results.
-export const pageAssets = `<link rel="icon" href="/favicon.ico?v=theo1">
-<link rel="stylesheet" href="/style.css?v=search1">`;
+export const pageAssets = `<link rel="icon" href="/favicon.ico?v=you1">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css?v=bricks1">`;
 
 // Callers supply fixed copy and URLs built from the configured origin and validated paths.
 export function socialTags({ url, title, description, image, alt = title }) {

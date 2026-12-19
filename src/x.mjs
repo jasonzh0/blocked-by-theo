@@ -1,4 +1,4 @@
-import { avatarURL, isHandle } from '../public/wall.js';
+import { avatarURL, bannerURL, isHandle } from '../public/wall.js';
 
 // Reserve one sign-in after X accepts the code and before making any paid
 // resource requests. A single conditional write serializes all edge locations.
@@ -26,7 +26,7 @@ async function reserveLogin(env) {
   return today?.in_day >= perDay ? 'daily' : 'rate';
 }
 
-// Returns {account, handle, avatar, token} or {why}. `why` is a short, non-secret reason code shown to the user on failure.
+// Returns {account, handle, avatar, banner, token} or {why}. `why` is a short, non-secret reason code shown to the user on failure.
 export async function identity(env, code, verifier, callback) {
   const basic = btoa(env.X_CLIENT_ID + ':' + env.X_CLIENT_SECRET);
   const res = await fetch('https://api.x.com/2/oauth2/token', {
@@ -48,7 +48,7 @@ export async function identity(env, code, verifier, callback) {
   if (!access_token) return { why: 'token_empty' };
   const limit = await reserveLogin(env);
   if (limit) return { why: limit };
-  const me = await fetch('https://api.x.com/2/users/me?user.fields=profile_image_url', {
+  const me = await fetch('https://api.x.com/2/users/me?user.fields=profile_image_url,profile_banner_url', {
     headers: { Authorization: 'Bearer ' + access_token },
     redirect: 'manual',
     signal: AbortSignal.timeout(10000),
@@ -63,6 +63,7 @@ export async function identity(env, code, verifier, callback) {
     account: data.id,
     handle: data.username,
     avatar: avatarURL(data.profile_image_url),
+    banner: bannerURL(data.profile_banner_url),
     token: access_token,
   };
 }

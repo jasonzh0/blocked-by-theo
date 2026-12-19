@@ -1,5 +1,6 @@
 import { sharingLinks, launch } from './share.js';
-import { ago, wallRow, wallQuery } from './wall.js?v=search1';
+import { drawBadge, drawBanner } from './badge.js?v=bricks1';
+import { ago, wallRow, wallQuery, wallSummary } from './wall.js?v=bricks1';
 const $ = id => document.getElementById(id);
 const notice = msg => {
   $('notice').textContent = msg;
@@ -26,18 +27,19 @@ const list = $('feed');
 function hideFailedPhoto(img) {
   if (img.matches?.('.avatar img')) img.hidden = true;
 }
-list.addEventListener('error', event => hideFailedPhoto(event.target), true);
-for (const img of list.querySelectorAll('.avatar img')) {
+document.addEventListener('error', event => hideFailedPhoto(event.target), true);
+for (const img of document.querySelectorAll('.avatar img')) {
   if (img.complete && !img.naturalWidth) hideFailedPhoto(img);
 }
 
 const search = $('wall-search');
 const jump = $('new-members');
 const tools = $('wall-tools');
-const mobile = matchMedia('(max-width:760px)');
+const hole = list.querySelector('.hole');
 const unread = new Set();
+let signedIn = false;
+// The page scrolls as a whole. The wall counts as scrolled once bricks pass under its sticky tools.
 function scrolled() {
-  if (!mobile.matches) return list.scrollTop > 1;
   return tools && list.getBoundingClientRect().top < tools.offsetHeight - 1;
 }
 function updateJump() {
@@ -52,12 +54,12 @@ function markRead() {
 }
 function goToTop() {
   markRead();
-  if (mobile.matches) {
-    if (scrolled()) tools.parentElement.scrollIntoView();
-  } else list.scrollTop = 0;
+  if (scrolled()) tools.parentElement.scrollIntoView();
 }
 function filterWall() {
   const query = wallQuery(search?.value);
+  // The empty slot invites a sign-in, so it leaves once that happens or a search starts.
+  if (hole) hole.hidden = signedIn || !!query;
   let matches = 0,
     total = 0;
   for (const li of list.children) {
@@ -87,11 +89,27 @@ if (search) {
   if (search.value) filterWall();
 }
 
+// A long wall starts folded so the sections below it stay within reach.
+const bricks = $('bricks');
+if (bricks && $('more')) {
+  bricks.classList.add('clamp');
+  $('more').onclick = () => bricks.classList.remove('clamp');
+}
+let summary;
+function tally(entries) {
+  const laid = $('laid');
+  if (laid) {
+    laid.textContent = entries.length;
+    laid.setAttribute('class', 'd' + String(entries.length).length);
+  }
+  const html = wallSummary(entries);
+  if ($('pile') && html !== summary) $('pile').innerHTML = summary = html;
+}
+
 function feed(entries) {
-  // On phones the whole document scrolls. Keep the first visible member
-  // at the same screen position when rows change above the reader.
+  // Keep the first visible member at the same screen position when bricks change above the reader.
   const reading = scrolled();
-  const top = reading && (mobile.matches ? tools.offsetHeight : list.getBoundingClientRect().top);
+  const top = reading && tools.offsetHeight;
   const remaining = reading && new Set(entries.map(entry => entry.handle));
   const anchor =
     reading &&
@@ -99,10 +117,11 @@ function feed(entries) {
       li => !li.hidden && remaining.has(li.dataset.handle) && li.getBoundingClientRect().bottom > top,
     );
   const before = anchor && anchor.getBoundingClientRect().top;
-  if (list.querySelector('li:not([data-handle])')) list.replaceChildren();
-  const rows = new Map([...list.children].map(li => [li.dataset.handle, li]));
+  list.querySelector('.empty')?.remove();
+  const members = [...list.querySelectorAll('li[data-handle]')];
+  const rows = new Map(members.map(li => [li.dataset.handle, li]));
   const template = document.createElement('template');
-  let next = list.firstElementChild;
+  let next = members[0] || null;
   for (const entry of entries) {
     let li = rows.get(entry.handle);
     const fresh = !li;
@@ -128,11 +147,12 @@ function feed(entries) {
     next = li.nextElementSibling;
   }
   for (const li of rows.values()) li.remove();
-  if (!entries.length) list.innerHTML = '<li class="empty">no one yet</li>';
+  if (!entries.length) list.insertAdjacentHTML('beforeend', '<li class="empty">no one yet</li>');
+  tally(entries);
   filterWall();
   if (anchor?.isConnected) {
     const delta = anchor.getBoundingClientRect().top - before;
-    if (delta) (mobile.matches ? window : list).scrollBy(0, delta);
+    if (delta) window.scrollBy(0, delta);
   }
   if (unread.size) {
     const query = wallQuery(search?.value);
@@ -255,9 +275,57 @@ const verdicts = {
   free: ['not blocked.<br><span>yet.</span>', 'theo hasn’t noticed you'],
   unknown: ['couldn’t tell.', 'X didn’t give a clear answer · sign out and back in to retry'],
 };
+// ---- profile picture with the badge ------------------------------------------
+function photo(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+const settle = promise => Promise.resolve(promise).catch(() => undefined);
+let kitFor;
+const downloads = [];
+async function offer(link, canvas, name) {
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw Error('Export failed');
+  const url = URL.createObjectURL(blob);
+  downloads.push(url);
+  link.href = url;
+  link.download = name;
+}
+// Draws both pictures. Without a photo the profile picture uses a silhouette and the banner a wall.
+async function profileKit(who, avatar, banner) {
+  const key = [who, avatar, banner].join(' ');
+  if (kitFor === key) return;
+  kitFor = key;
+  $('kit').hidden = true;
+  downloads.splice(0).forEach(url => URL.revokeObjectURL(url));
+  const [face, header] = await Promise.all([
+    avatar ? settle(photo(avatar)) : null,
+    banner ? settle(photo(banner)) : null,
+    settle(document.fonts?.load('800 64px Archivo')),
+  ]);
+  if (kitFor !== key) return;
+  const name = who.slice(1) + '-blocked-by-theo';
+  try {
+    await offer($('banner-save'), drawBanner($('banner-art'), header || null), name + '-banner.png');
+    // A profile photo that fails to load leaves its download out rather than offering a stranger's silhouette.
+    const pictured = face !== undefined;
+    if (pictured) await offer($('pfp-save'), drawBadge($('pfp-art'), face), name + '.png');
+    $('pfp-art').hidden = $('pfp-save').hidden = !pictured;
+    if (kitFor === key) $('kit').hidden = false;
+  } catch {
+    // The kit stays hidden if the browser can't export the canvas.
+  }
+}
+
 let shown;
 // Replaces the intro with the result for `who`. kind: blocked | free | unknown.
-function showResult(kind, who, path) {
+// `avatar` and `banner` are the signed-in account's photos, used for the downloads.
+function showResult(kind, who, path, avatar, banner) {
   $('intro').hidden = true;
   $('result').hidden = false;
   $('result').className = kind;
@@ -284,6 +352,11 @@ function showResult(kind, who, path) {
     };
     $('quote-help').hidden = true;
   }
+  if (kind === 'blocked') profileKit(who, avatar, banner);
+  else {
+    kitFor = null;
+    $('kit').hidden = true;
+  }
   if (kind === 'blocked' && shown !== kind) confetti();
   shown = kind;
 }
@@ -302,9 +375,11 @@ async function update(action) {
     const me = await api('me');
     const { handle } = me;
     $('signout').hidden = !handle;
+    signedIn = !!handle;
+    filterWall();
     if (handle) {
       const kind = me.blocked === true ? 'blocked' : me.blocked === false ? 'free' : 'unknown';
-      showResult(kind, '@' + handle, me.card);
+      showResult(kind, '@' + handle, me.card, me.avatar, me.banner);
       const blocked = kind === 'blocked';
       $('remove').hidden = !me.onWall;
       $('add').hidden = !blocked || !!me.onWall;

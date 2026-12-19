@@ -61,6 +61,7 @@ function fixture(t) {
     expectedError = null,
     profileReply = null,
     avatar = null,
+    banner = null,
   ) {
     const start = await request('/auth/start', '', {});
     assert.equal(start.status, 303);
@@ -77,8 +78,10 @@ function fixture(t) {
         return Response.json({ access_token: 'mock' });
       }
       assert.equal(options.headers.Authorization, 'Bearer mock');
-      if (addr === 'https://api.x.com/2/users/me?user.fields=profile_image_url')
-        return Response.json({ data: { id, username, profile_image_url: avatar } });
+      if (addr === 'https://api.x.com/2/users/me?user.fields=profile_image_url,profile_banner_url')
+        return Response.json({
+          data: { id, username, profile_image_url: avatar, profile_banner_url: banner },
+        });
       if (profileReply && addr.startsWith('https://api.x.com/2/users/by/username/theo'))
         return profileReply(new URL(addr));
       if (addr.startsWith('https://api.x.com/2/users/by/username/theo'))
@@ -544,6 +547,9 @@ test('wall avatars use the sign-in lookup and survive removal and rejoining', as
   const sid = await connect('Alice', '123', 0, null, null, photo);
   const [member] = await list();
   assert.equal(member.avatar, expected);
+  assert.equal((await me(request, sid)).avatar, photo.replace('_normal', '_400x400'));
+  const unblocked = await connect('Bea', '456', 3, null, null, photo);
+  assert.equal((await me(request, unblocked)).avatar, null);
   assert.deepEqual(Object.keys(member).sort(), ['added', 'avatar', 'handle']);
   const home = await request('/');
   assert.match(home.headers.get('content-security-policy'), /img-src 'self' https:\/\/pbs.twimg.com;/);
@@ -558,6 +564,26 @@ test('wall avatars use the sign-in lookup and survive removal and rejoining', as
   const changed = 'https://pbs.twimg.com/profile_images/234/next.png';
   await connect('Alice', '123', 0, null, null, changed);
   assert.equal((await list())[0].avatar, changed);
+});
+
+test('blocked accounts get their full-size banner for the download, other results none', async t => {
+  const { connect, request, list } = fixture(t);
+  const banner = 'https://pbs.twimg.com/profile_banners/123/1690213128';
+  const sid = await connect('Alice', '123', 0, null, null, null, banner);
+  assert.equal((await me(request, sid)).banner, banner + '/1500x500');
+  assert.deepEqual(Object.keys((await list())[0]).sort(), ['added', 'handle']);
+  const unblocked = await connect('Bea', '456', 3, null, null, null, banner);
+  assert.equal((await me(request, unblocked)).banner, null);
+  const elsewhere = await connect(
+    'Cy',
+    '789',
+    0,
+    null,
+    null,
+    null,
+    'https://example.org/profile_banners/1/2',
+  );
+  assert.equal((await me(request, elsewhere)).banner, null);
 });
 
 test('unsupported or missing photos show an initial and do not affect eligibility', async t => {

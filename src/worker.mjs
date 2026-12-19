@@ -1,5 +1,5 @@
 import { cardPath, cardResponse } from './cards.mjs';
-import { isHandle } from '../public/wall.js';
+import { bannerURL, isHandle, portraitURL } from '../public/wall.js';
 import { identity, checkTimeline } from './x.mjs';
 import { page } from './page.mjs';
 import { diagnosticPage } from './diagnostic.mjs';
@@ -288,7 +288,7 @@ async function route(request, env, ctx) {
     }
     const id = random();
     await sql(
-      'INSERT INTO sessions(key_hash,expires,account,handle,connected,blocked,avatar) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO sessions(key_hash,expires,account,handle,connected,blocked,avatar,banner) VALUES (?,?,?,?,?,?,?,?)',
       await hash(id),
       now + sessionSeconds * 1000,
       user.account,
@@ -296,6 +296,7 @@ async function route(request, env, ctx) {
       now,
       blocked,
       blocked === 1 ? user.avatar : null,
+      blocked === 1 ? user.banner : null,
     ).run();
     // Apply the inferred result unless the account removed itself. An unclear result leaves the wall unchanged.
     if (blocked === 1 && user.handle.toLowerCase() !== 'theo') {
@@ -314,7 +315,7 @@ async function route(request, env, ctx) {
   const user =
     key &&
     (await sql(
-      'SELECT account,handle,connected,blocked,avatar FROM sessions WHERE key_hash=? AND account IS NOT NULL AND expires>?',
+      'SELECT account,handle,connected,blocked,avatar,banner FROM sessions WHERE key_hash=? AND account IS NOT NULL AND expires>?',
       key,
       now,
     ).first());
@@ -327,7 +328,14 @@ async function route(request, env, ctx) {
     ).first();
     const blocked = user.blocked === 1 ? true : user.blocked === 0 ? false : null;
     const card = await cardPath(env.CARD_KEY, user.handle, blocked);
-    return json({ handle: user.handle, blocked, onWall: entry, card });
+    return json({
+      handle: user.handle,
+      blocked,
+      onWall: entry,
+      card,
+      avatar: portraitURL(user.avatar),
+      banner: bannerURL(user.banner),
+    });
   }
   if (post && pathname === '/api/wall') {
     if (!user) return fail('Sign in again to change your listing.', 401);

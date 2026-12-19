@@ -42,8 +42,9 @@ The Worker reuses a clear result for ten minutes. The wall only includes people 
 - The Worker uses the X access token during the callback and stores neither the token nor posts. Pending sign-ins expire after 10 minutes and sessions after 24 hours.
 - The public wall shows the handle, join time and optional avatar. Images load from X’s image host. The browser refreshes the wall every 15 seconds while the tab is visible and searches it locally.
 - Listings have no scheduled expiry. **Remove me from the wall** saves only the account ID, so later sign-ins don’t list it again. **Add me back** clears that choice after an eligible check.
+- The profile picture and banner downloads are drawn in your browser from your X photos. The photos come straight from X’s image host and aren’t sent to the Worker. Your banner’s address is kept with the session, like your avatar’s.
 - Share buttons open a draft on X. Anyone with a signed card link can view the handle and result, even after the person leaves the wall. Card links have no scheduled expiry.
 
 ## License
 
-The code is available under the [MIT License](LICENSE). Third-party portraits, trademarks and other third-party material remain subject to their respective owners’ rights.
+The code is available under the [MIT License](LICENSE). The bundled Archivo typeface is under the [SIL Open Font License](public/fonts/OFL.txt). Third-party portraits, trademarks and other third-party material remain subject to their respective owners’ rights.

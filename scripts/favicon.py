@@ -1,29 +1,24 @@
-"""Build the tab icon from the same portrait used on the homepage."""
+"""Build the tab icon from the crossed-out visitor in the homepage headline."""
 
-from pathlib import Path
+from PIL import Image, ImageDraw
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+from artwork import PUBLIC, visitor
 
-PUBLIC = Path(__file__).resolve().parents[1] / "public"
-RED = "#ff2d20"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
 def build_icon():
-    # Draw at high resolution so the ring and slash stay smooth at tab sizes.
-    icon = Image.new("RGBA", (1024, 1024), RED)
-    with Image.open(PUBLIC / "theo.jpg") as source:
-        face = ImageEnhance.Contrast(source.convert("L")).enhance(1.1)
-        portrait = ImageOps.fit(face, (946, 946), method=Image.Resampling.LANCZOS)
-    icon.paste(portrait.convert("RGB"), (39, 39))
-
-    bounds = (0, 0, 1023, 1023)
-    draw = ImageDraw.Draw(icon)
-    draw.ellipse(bounds, outline=RED, width=84)
-    draw.line((165, 165, 858, 858), fill=RED, width=84)
+    # Draw at high resolution so the ring and slash stay smooth at tab sizes. The ring is drawn
+    # heavier than on the page so it survives the smallest sizes.
+    icon = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    art = Image.new("RGB", (1024, 1024))
+    visitor(art, 512, 512, 512)
+    draw = ImageDraw.Draw(art)
+    draw.ellipse((0, 0, 1023, 1023), outline="#ff2d20", width=150)
+    draw.line((180, 180, 844, 844), fill="#ff2d20", width=150)
     mask = Image.new("L", icon.size)
-    ImageDraw.Draw(mask).ellipse(bounds, fill=255)
-    icon.putalpha(mask)
+    ImageDraw.Draw(mask).ellipse((0, 0, 1023, 1023), fill=255)
+    icon.paste(art, (0, 0), mask)
     icon.save(PUBLIC / "favicon.ico", sizes=[(size, size) for size in SIZES])
 
 
